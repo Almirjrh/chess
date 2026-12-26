@@ -1,0 +1,15 @@
+node_modules
+dist
+dev-dist
+*.log
+.vite
+
+# Engine files are copied from node_modules at build time
+public/stockfish/
+
+# Books are copyrighted and must never be published
+*.pdf
+*.PDF
+*.epub
+livros/
+conteudo-privado/

@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react'
+import { THEMES } from '../lib/themes'
+import { dueReviews, themeStats } from '../lib/puzzles'
+import { navigate } from '../lib/router'
+
+export function TacticsPage() {
+  const [stats, setStats] = useState<Record<string, { total: number; solved: number }>>({})
+  const [due, setDue] = useState(0)
+
+  useEffect(() => {
+    themeStats().then(setStats)
+    dueReviews().then((d) => setDue(d.length))
+  }, [])
+
+  return (
+    <div className="page">
+      <h1>Táticas</h1>
+
+      <div className="theme-list">
+        <button className="theme-item highlight" onClick={() => navigate('/puzzle/mix')}>
+          <span className="theme-icon">🎲</span>
+          <span className="theme-text">
+            <b>Mix na minha faixa</b>
+            <span className="muted small">Temas variados, como numa partida real</span>
+          </span>
+        </button>
+        <button className="theme-item" onClick={() => navigate('/puzzle/review')}>
+          <span className="theme-icon">🔁</span>
+          <span className="theme-text">
+            <b>Revisão</b>
+            <span className="muted small">Exercícios que você errou, em repetição espaçada</span>
+          </span>
+          {due > 0 && <span className="badge">{due}</span>}
+        </button>
+
+        {THEMES.map((t) => {
+          const s = stats[t.key]
+          const pct = s && s.total ? Math.round((s.solved / s.total) * 100) : null
+          return (
+            <button key={t.key} className="theme-item" onClick={() => navigate(`/puzzle/${t.key}`)}>
+              <span className="theme-icon">{t.icon}</span>
+              <span className="theme-text">
+                <b>{t.name}</b>
+                <span className="muted small">{t.desc}</span>
+              </span>
+              {pct !== null && (
+                <span className={`theme-pct ${pct >= 70 ? 'pos' : pct < 50 ? 'neg' : ''}`}>
+                  {pct}%<span className="muted tiny">{s.total}</span>
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

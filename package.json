@@ -1,0 +1,31 @@
+{
+  "name": "xadrez-treino",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "copy-engine": "node scripts/copy-stockfish.mjs",
+    "predev": "npm run copy-engine",
+    "dev": "vite --host",
+    "prebuild": "npm run copy-engine",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "puzzles": "python scripts/build_puzzles.py"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "chessground": "^9.2.1",
+    "dexie": "^4.4.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "stockfish": "^19.0.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}
