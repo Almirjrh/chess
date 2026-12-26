@@ -321,8 +321,39 @@ input[type='range'] {
 cg-board {
   border-radius: 4px;
 }
+/* Coordenadas dentro das casas da borda: números na coluna da direita, letras na fileira de baixo
+   (as cores alternadas do tema já contam com essas posições) */
 .cg-wrap coords {
-  font-size: 9px;
+  font-size: clamp(8px, 2.4vmin, 12px);
+  font-weight: 700;
+  opacity: 1;
+  line-height: 1;
+}
+.cg-wrap coords.ranks {
+  top: 0;
+  right: 0;
+  left: auto;
+  width: 12.5%;
+  height: 100%;
+  align-items: flex-end;
+}
+.cg-wrap coords.ranks coord {
+  flex: 1 1 0;
+  transform: none;
+  padding: 3px 3px 0 0;
+}
+.cg-wrap coords.files {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 12.5%;
+  align-items: flex-end;
+  text-transform: none;
+}
+.cg-wrap coords.files coord {
+  flex: 1 1 0;
+  text-align: left;
+  padding: 0 0 2px 3px;
 }
 
 .draw-overlay {
