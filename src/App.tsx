@@ -1,14 +1,19 @@
+import { useEffect } from 'react'
 import { useRoute, navigate } from './lib/router'
+import { startAnalyzer, syncNow } from './lib/analyzer'
 import { HomePage } from './pages/HomePage'
 import { TacticsPage } from './pages/TacticsPage'
 import { PuzzlePage } from './pages/PuzzlePage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { GamesPage } from './pages/GamesPage'
+import { GameReviewPage } from './pages/GameReviewPage'
 import type { Color } from './lib/chess'
 
 const TABS = [
   { path: '/', icon: '🏠', label: 'Início' },
   { path: '/taticas', icon: '🎯', label: 'Táticas' },
+  { path: '/partidas', icon: '♟️', label: 'Partidas' },
   { path: '/analise', icon: '🔍', label: 'Análise' },
   { path: '/config', icon: '⚙️', label: 'Config' },
 ]
@@ -16,10 +21,21 @@ const TABS = [
 export function App() {
   const { path, params } = useRoute()
 
+  // A cada abertura: busca partidas novas no chess.com e analisa as que faltam
+  useEffect(() => {
+    startAnalyzer()
+    void syncNow()
+  }, [])
+
   let page
   if (path.startsWith('/puzzle/')) {
     const mode = path.slice('/puzzle/'.length)
     page = <PuzzlePage key={mode} mode={mode} />
+  } else if (path.startsWith('/partida/')) {
+    const id = path.slice('/partida/'.length)
+    page = <GameReviewPage key={id} id={id} />
+  } else if (path === '/partidas') {
+    page = <GamesPage />
   } else if (path === '/taticas') {
     page = <TacticsPage />
   } else if (path === '/analise') {
@@ -31,7 +47,7 @@ export function App() {
     page = <HomePage />
   }
 
-  const activeTab = path.startsWith('/puzzle') ? '/taticas' : path
+  const activeTab = path.startsWith('/puzzle') ? '/taticas' : path.startsWith('/partida/') ? '/partidas' : path
 
   return (
     <div className="app">

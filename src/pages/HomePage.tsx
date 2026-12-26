@@ -103,6 +103,9 @@ export function HomePage() {
         <button className="btn big-btn primary" onClick={() => navigate('/puzzle/mix')}>
           🎯 Treinar táticas
         </button>
+        <button className="btn big-btn" onClick={() => navigate('/partidas')}>
+          ♟️ Minhas partidas
+        </button>
         <button className="btn big-btn" onClick={() => navigate('/taticas')}>
           📚 Escolher tema
         </button>
@@ -112,7 +115,7 @@ export function HomePage() {
       </div>
 
       <p className="muted small center soon">
-        Em breve: exercícios dos seus erros no chess.com, Curso guiado e Finais.
+        Em breve: exercícios com os seus erros nas partidas, Curso guiado e Finais.
       </p>
     </div>
   )

@@ -26,6 +26,65 @@ export interface Review {
   added: number
 }
 
+/** Avaliação de uma posição (ponto de vista das brancas). */
+export interface PosEval {
+  cp?: number
+  mate?: number
+  /** Melhor lance e começo da linha principal */
+  best?: string
+  pv?: string[]
+  /** 2º melhor lance (só nas posições em que é a sua vez) */
+  second?: { move: string; cp?: number; mate?: number }
+  depth: number
+}
+
+export type MoveClass =
+  | 'brilliant'
+  | 'great'
+  | 'best'
+  | 'excellent'
+  | 'good'
+  | 'book'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'blunder'
+  | 'miss'
+
+export interface GameAnalysis {
+  /** evals[i] = posição depois de i lances (evals[0] = posição inicial) */
+  evals: PosEval[]
+  classes: MoveClass[]
+  accuracy: { white: number; black: number }
+  analyzedAt: number
+  version: number
+}
+
+/** Partida Rápida importada do chess.com. */
+export interface Game {
+  id: string
+  url: string
+  endTime: number
+  timeControl: string
+  myColor: 'white' | 'black'
+  myRating: number
+  opponent: string
+  oppRating: number
+  result: 'win' | 'loss' | 'draw'
+  termination: string
+  opening: string
+  /** Lances (do começo da partida) que são teoria de abertura, segundo o chess.com */
+  bookPlies: number
+  initialFen: string
+  moves: string[]
+  sans: string[]
+  /** Segundos restantes no relógio depois de cada lance (vazio se a partida não tiver) */
+  clocks: number[]
+  chesscomAccuracy?: { white: number; black: number }
+  /** Análise parcial, para continuar se o app for fechado no meio */
+  partialEvals?: PosEval[]
+  analysis?: GameAnalysis
+}
+
 export interface KV {
   key: string
   value: unknown
@@ -35,6 +94,7 @@ class AppDB extends Dexie {
   attempts!: Table<Attempt, number>
   reviews!: Table<Review, string>
   kv!: Table<KV, string>
+  games!: Table<Game, string>
 
   constructor() {
     super('xadrez-treino')
@@ -42,6 +102,9 @@ class AppDB extends Dexie {
       attempts: '++id, puzzleId, date, mode',
       reviews: 'key, source, due',
       kv: 'key',
+    })
+    this.version(2).stores({
+      games: 'id, endTime',
     })
   }
 }
@@ -67,6 +130,7 @@ export async function exportBackup(): Promise<Blob> {
     attempts: await db.attempts.toArray(),
     reviews: await db.reviews.toArray(),
     kv: await db.kv.toArray(),
+    games: await db.games.toArray(),
   }
   return new Blob([JSON.stringify(data)], { type: 'application/json' })
 }
@@ -74,10 +138,11 @@ export async function exportBackup(): Promise<Blob> {
 export async function importBackup(file: File): Promise<void> {
   const data = JSON.parse(await file.text())
   if (data?.app !== 'xadrez-treino') throw new Error('Arquivo não é um backup do Xadrez Treino')
-  await db.transaction('rw', db.attempts, db.reviews, db.kv, async () => {
-    await Promise.all([db.attempts.clear(), db.reviews.clear(), db.kv.clear()])
+  await db.transaction('rw', [db.attempts, db.reviews, db.kv, db.games], async () => {
+    await Promise.all([db.attempts.clear(), db.reviews.clear(), db.kv.clear(), db.games.clear()])
     await db.attempts.bulkAdd(data.attempts ?? [])
     await db.reviews.bulkAdd(data.reviews ?? [])
     await db.kv.bulkAdd(data.kv ?? [])
+    await db.games.bulkAdd(data.games ?? [])
   })
 }

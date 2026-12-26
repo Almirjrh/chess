@@ -22,6 +22,9 @@ const loaded = getKV<Partial<Settings>>('settings', {}).then((s) => {
   subscribers.forEach((fn) => fn(current))
 })
 
+/** Resolve quando as configurações salvas já foram carregadas. */
+export const settingsReady: Promise<void> = loaded
+
 export function getSettings(): Settings {
   return current
 }

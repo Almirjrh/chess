@@ -33,7 +33,7 @@ interface Job {
   resolve: (r: AnalysisResult) => void
 }
 
-class Engine {
+export class Engine {
   private worker: Worker | null = null
   private ready: Promise<void> | null = null
   private current: Job | null = null
@@ -164,7 +164,7 @@ function parseInfo(line: string, whiteToMove: boolean): EngineLine | null {
 export const engine = new Engine()
 
 /** Valor em centipeões usado para uma posição de xeque-mate já consumado. */
-const MATED = 100000
+export const MATED = 100000
 
 // ---------- utilidades de avaliação ----------
 
