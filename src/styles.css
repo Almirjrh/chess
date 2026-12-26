@@ -325,6 +325,48 @@ cg-board {
   font-size: 9px;
 }
 
+.draw-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  touch-action: none;
+  cursor: crosshair;
+}
+.board-wrap.drawing cg-board {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.draw-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+  text-align: center;
+}
+.draw-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brush-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.brush-dot.active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
+}
+.btn.draw-toggle.on {
+  background: var(--accent);
+  border-color: var(--accent-dark);
+}
+.actions .btn.draw-toggle {
+  flex: 0 0 auto;
+}
+
 .promo-overlay {
   position: absolute;
   inset: 0;
@@ -482,7 +524,7 @@ cg-board {
 /* ---------- análise ---------- */
 .nav-controls {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 6px;
   margin: 10px 0;
 }

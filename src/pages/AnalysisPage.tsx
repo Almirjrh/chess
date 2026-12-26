@@ -4,6 +4,7 @@ import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { Board } from '../components/Board'
 import { EvalBar } from '../components/EvalBar'
+import { DrawButton, DrawTools, useDrawing } from '../components/DrawTools'
 import { engine, formatEval, type EngineLine } from '../lib/engine'
 import { formatLine, parseUci, playUci, pvToSan, toPortuguese, type Color } from '../lib/chess'
 import { sound } from '../lib/sound'
@@ -32,6 +33,7 @@ export function AnalysisPage({ initialFen, initialOrientation }: Props) {
 
   const [nodes, setNodes] = useState<Node[]>([{ fen: startFen }])
   const [idx, setIdx] = useState(0)
+  const drawing = useDrawing()
   const [orientation, setOrientation] = useState<Color>(initialOrientation ?? 'white')
   const [engineOn, setEngineOn] = useState(true)
   const [lines, setLines] = useState<EngineLine[]>([])
@@ -126,8 +128,11 @@ export function AnalysisPage({ initialFen, initialOrientation }: Props) {
           lastMove={node.lastMove}
           shapes={shapes}
           onMove={play}
+          draw={drawing.draw}
         />
       </div>
+
+      <DrawTools {...drawing} />
 
       <div className="nav-controls">
         <button className="btn" onClick={() => setIdx(0)} disabled={idx === 0}>
@@ -145,6 +150,7 @@ export function AnalysisPage({ initialFen, initialOrientation }: Props) {
         <button className="btn" onClick={() => setOrientation(orientation === 'white' ? 'black' : 'white')}>
           ⇅
         </button>
+        <DrawButton {...drawing} />
       </div>
 
       {status && <div className="feedback solved">{status}</div>}

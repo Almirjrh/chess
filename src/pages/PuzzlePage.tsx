@@ -4,6 +4,7 @@ import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { Board } from '../components/Board'
 import { EvalBar } from '../components/EvalBar'
+import { DrawButton, DrawTools, useDrawing } from '../components/DrawTools'
 import { engine, type EngineLine } from '../lib/engine'
 import { parseUci, playUci, turnColor, type Color } from '../lib/chess'
 import { db, getKV, setKV } from '../lib/db'
@@ -87,6 +88,7 @@ export function PuzzlePage({ mode }: Props) {
   const sessionRef = useRef<Session | null>(null)
   const watch = useRef(new Stopwatch())
   const [elapsed, setElapsed] = useState(0)
+  const drawing = useDrawing()
 
   const persist = useCallback(() => {
     const s = sessionRef.current
@@ -438,8 +440,11 @@ export function PuzzlePage({ mode }: Props) {
           lastMove={lastMove}
           shapes={shapes}
           onMove={onUserMove}
+          draw={drawing.draw}
         />
       </div>
+
+      <DrawTools {...drawing} />
 
       <div className={`feedback ${status}`}>
         {status === 'loading' && <span>Carregando…</span>}
@@ -488,6 +493,7 @@ export function PuzzlePage({ mode }: Props) {
       )}
 
       <div className="actions">
+        <DrawButton {...drawing} />
         {!finished && (
           <>
             <button className="btn" onClick={hint} disabled={status !== 'playing' && status !== 'wrong'}>

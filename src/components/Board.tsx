@@ -7,6 +7,7 @@ import type { Key } from 'chessground/types'
 import type { Chess } from 'chess.js'
 import { isPromotion, legalDests, turnColor, type Color } from '../lib/chess'
 import { useSettings } from '../lib/settings'
+import type { DrawState } from './DrawTools'
 
 interface Props {
   chess: Chess
@@ -18,6 +19,8 @@ interface Props {
   lastMove?: [string, string]
   shapes?: DrawShape[]
   onMove?: (uci: string) => void
+  /** Modo de desenho de setas pelo toque */
+  draw?: DrawState
 }
 
 const PROMO_PIECES = [
@@ -27,12 +30,15 @@ const PROMO_PIECES = [
   { role: 'n', name: 'knight' },
 ]
 
-export function Board({ chess, fen, orientation, movableColor, lastMove, shapes, onMove }: Props) {
+export function Board({ chess, fen, orientation, movableColor, lastMove, shapes, onMove, draw }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const cg = useRef<Api | null>(null)
   const onMoveRef = useRef(onMove)
   const [promo, setPromo] = useState<{ from: string; to: string; color: Color } | null>(null)
   const settings = useSettings()
+  const prevFen = useRef(fen)
+  // Desenho em andamento: casa inicial, última casa sob o dedo e o que já estava desenhado
+  const stroke = useRef<{ from: Key; to: Key; base: DrawShape[] } | null>(null)
   onMoveRef.current = onMove
 
   // Cria o tabuleiro uma vez
@@ -43,7 +49,7 @@ export function Board({ chess, fen, orientation, movableColor, lastMove, shapes,
       highlight: { lastMove: true, check: true },
       premovable: { enabled: false },
       draggable: { showGhost: true },
-      drawable: { enabled: true, visible: true },
+      drawable: { enabled: true, visible: true, eraseOnClick: false },
     })
     const ro = new ResizeObserver(() => cg.current?.redrawAll())
     ro.observe(el.current)
@@ -85,7 +91,53 @@ export function Board({ chess, fen, orientation, movableColor, lastMove, shapes,
     }
     api.set(config)
     api.setAutoShapes(shapes ?? [])
+    // Setas desenhadas valem para a posição atual; somem quando ela muda
+    if (prevFen.current !== fen) {
+      prevFen.current = fen
+      api.setShapes([])
+    }
   }, [chess, fen, orientation, movableColor, lastMove, shapes, settings.coordinates])
+
+  useEffect(() => {
+    if (draw?.clear) cg.current?.setShapes([])
+  }, [draw?.clear])
+
+  const brush = draw?.brush ?? 'green'
+  const shapeOf = (from: Key, to: Key): DrawShape => (from === to ? { orig: from, brush } : { orig: from, dest: to, brush })
+  const keyAt = (e: React.PointerEvent) => cg.current?.getKeyAtDomPos([e.clientX, e.clientY])
+
+  const onDrawDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const api = cg.current
+    const key = keyAt(e)
+    if (!api || !key) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    stroke.current = { from: key, to: key, base: [...api.state.drawable.shapes] }
+    api.setShapes([...stroke.current.base, shapeOf(key, key)])
+  }
+
+  const onDrawMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = stroke.current
+    const key = keyAt(e)
+    if (!s || !key || key === s.to) return
+    s.to = key
+    cg.current?.setShapes([...s.base, shapeOf(s.from, s.to)])
+  }
+
+  const onDrawUp = () => {
+    const s = stroke.current
+    stroke.current = null
+    if (!s) return
+    // Desenhar de novo a mesma seta/círculo na mesma cor apaga; em outra cor, troca a cor
+    const shape = shapeOf(s.from, s.to)
+    const same = s.base.find((x) => x.orig === shape.orig && x.dest === shape.dest)
+    const rest = s.base.filter((x) => x !== same)
+    cg.current?.setShapes(same?.brush === shape.brush ? rest : [...rest, shape])
+  }
+
+  const onDrawCancel = () => {
+    if (stroke.current) cg.current?.setShapes(stroke.current.base)
+    stroke.current = null
+  }
 
   const choosePromotion = (role: string | null) => {
     const p = promo
@@ -96,8 +148,17 @@ export function Board({ chess, fen, orientation, movableColor, lastMove, shapes,
   }
 
   return (
-    <div className="board-wrap">
+    <div className={`board-wrap ${draw?.active ? 'drawing' : ''}`}>
       <div ref={el} className="board" />
+      {draw?.active && (
+        <div
+          className="draw-overlay"
+          onPointerDown={onDrawDown}
+          onPointerMove={onDrawMove}
+          onPointerUp={onDrawUp}
+          onPointerCancel={onDrawCancel}
+        />
+      )}
       {promo && (
         <div className="promo-overlay" onClick={() => choosePromotion(null)}>
           <div className="promo-box" onClick={(e) => e.stopPropagation()}>
