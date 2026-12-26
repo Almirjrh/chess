@@ -10,6 +10,8 @@ export interface Attempt {
   puzzleRating: number
   ratingAfter: number
   themes: string[]
+  /** Tempo no exercício até o resultado (ms) */
+  timeMs?: number
 }
 
 /** Item da fila de revisão espaçada. `source` permite erros de partidas e livros no futuro. */

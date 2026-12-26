@@ -6,7 +6,7 @@ import { Board } from '../components/Board'
 import { EvalBar } from '../components/EvalBar'
 import { engine, type EngineLine } from '../lib/engine'
 import { parseUci, playUci, turnColor, type Color } from '../lib/chess'
-import { db } from '../lib/db'
+import { db, getKV, setKV } from '../lib/db'
 import {
   answerReview,
   dueReviews,
@@ -28,6 +28,42 @@ interface Props {
   mode: string
 }
 
+/** Exercício em andamento, salvo para continuar de onde parou ao sair e voltar. */
+interface Session {
+  puzzleId: string
+  reviewKey: string | null
+  step: number
+  hintLevel: number
+  clean: boolean
+  recorded: boolean
+  elapsed: number
+}
+
+/** Cronômetro que pode ser pausado (não conta com o app em segundo plano). */
+class Stopwatch {
+  private base = 0
+  private since: number | null = null
+  get ms() {
+    return this.base + (this.since === null ? 0 : Date.now() - this.since)
+  }
+  start() {
+    this.since ??= Date.now()
+  }
+  stop() {
+    this.base = this.ms
+    this.since = null
+  }
+  reset(ms = 0) {
+    this.base = ms
+    this.since = null
+  }
+}
+
+function formatTime(ms: number) {
+  const s = Math.floor(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 export function PuzzlePage({ mode }: Props) {
   const isReview = mode === 'review'
   const theme = mode === 'mix' || isReview ? null : mode
@@ -47,6 +83,29 @@ export function PuzzlePage({ mode }: Props) {
   const timers = useRef<number[]>([])
   const recordedRef = useRef(false)
   const cleanRef = useRef(true) // sem erros e sem dicas
+  const sessionKey = `puzzleSession:${mode}`
+  const sessionRef = useRef<Session | null>(null)
+  const watch = useRef(new Stopwatch())
+  const [elapsed, setElapsed] = useState(0)
+
+  const persist = useCallback(() => {
+    const s = sessionRef.current
+    if (s) setKV(sessionKey, { ...s, elapsed: watch.current.ms })
+  }, [sessionKey])
+
+  const updateSession = useCallback(
+    (patch: Partial<Session>) => {
+      if (!sessionRef.current) return
+      Object.assign(sessionRef.current, patch)
+      persist()
+    },
+    [persist],
+  )
+
+  const endSession = useCallback(() => {
+    sessionRef.current = null
+    db.kv.delete(sessionKey)
+  }, [sessionKey])
 
   const later = (fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms))
@@ -70,59 +129,134 @@ export function PuzzlePage({ mode }: Props) {
     [sync],
   )
 
-  const loadNext = useCallback(async () => {
-    timers.current.forEach(clearTimeout)
-    timers.current = []
-    engine.stop()
-    setStatus('loading')
-    setHintLevel(0)
-    recordedRef.current = false
-    cleanRef.current = true
-    setRating(null)
-    setEvalLine(undefined)
-    setLastMove(undefined)
+  /** Carrega um exercício. Com `resume`, continua o que ficou pela metade neste modo. */
+  const loadNext = useCallback(
+    async (resume = false) => {
+      timers.current.forEach(clearTimeout)
+      timers.current = []
+      engine.stop()
+      setStatus('loading')
+      setHintLevel(0)
+      recordedRef.current = false
+      cleanRef.current = true
+      setRating(null)
+      setEvalLine(undefined)
+      setLastMove(undefined)
+      watch.current.reset()
+      setElapsed(0)
 
-    let next: Puzzle | null = null
-    if (isReview) {
-      const due = await dueReviews()
+      const saved = resume ? await getKV<Session | null>(sessionKey, null) : null
       const { byId } = await loadPuzzles()
-      const item = due.find((r) => r.source === 'lichess' && byId.has(r.refId))
-      setReviewLeft(due.length)
-      if (item) {
-        next = byId.get(item.refId)!
-        setReviewKey(item.key)
+      let next = saved ? (byId.get(saved.puzzleId) ?? null) : null
+      let reviewKey: string | null = null
+      if (isReview) {
+        const due = await dueReviews()
+        setReviewLeft(due.length)
+        // Revisão já respondida (com erro) sai da lista de pendentes, mas continua valendo
+        if (next && !saved!.recorded && !due.some((r) => r.key === saved!.reviewKey)) next = null
+        if (next) {
+          reviewKey = saved!.reviewKey
+        } else {
+          const item = due.find((r) => r.source === 'lichess' && byId.has(r.refId))
+          if (item) {
+            next = byId.get(item.refId)!
+            reviewKey = item.key
+          }
+        }
+        setReviewKey(reviewKey)
+      } else if (!next) {
+        const { rating } = await getPlayerRating()
+        next = await pickPuzzle(theme, rating)
       }
-    } else {
-      const { rating } = await getPlayerRating()
-      next = await pickPuzzle(theme, rating)
-    }
-    if (!next) {
-      setPuzzle(null)
-      setStatus('empty')
-      return
-    }
+      const session = next && saved?.puzzleId === next.id ? saved : null
+      if (!next) {
+        endSession()
+        setPuzzle(null)
+        setStatus('empty')
+        return
+      }
 
-    const chess = new Chess(next.fen)
-    chessRef.current = chess
-    setPuzzle(next)
-    // O jogador joga com a cor oposta à de quem move na FEN (o 1º lance é do adversário)
-    setPlayerColor(turnColor(chess) === 'white' ? 'black' : 'white')
-    setStep(1)
-    sync()
-    setStatus('intro')
-    later(() => {
-      applyMove(next.moves[0])
-      setStatus('playing')
-    }, 700)
-  }, [isReview, theme, sync, applyMove])
+      const chess = new Chess(next.fen)
+      chessRef.current = chess
+      setPuzzle(next)
+      // O jogador joga com a cor oposta à de quem move na FEN (o 1º lance é do adversário)
+      setPlayerColor(turnColor(chess) === 'white' ? 'black' : 'white')
+
+      if (session) {
+        // Continua de onde parou: refaz os lances já jogados
+        let last = null
+        for (const uci of next.moves.slice(0, session.step)) last = playUci(chess, uci)
+        sessionRef.current = session
+        cleanRef.current = session.clean
+        recordedRef.current = session.recorded
+        setHintLevel(session.hintLevel)
+        setStep(session.step)
+        watch.current.reset(session.elapsed)
+        setElapsed(session.elapsed)
+        sync(last ?? undefined)
+        setStatus('playing')
+        return
+      }
+
+      sessionRef.current = { puzzleId: next.id, reviewKey, step: 1, hintLevel: 0, clean: true, recorded: false, elapsed: 0 }
+      setStep(1)
+      sync()
+      setStatus('intro')
+      later(() => {
+        applyMove(next.moves[0])
+        setStatus('playing')
+        persist()
+      }, 700)
+    },
+    [isReview, theme, sync, applyMove, sessionKey, persist, endSession],
+  )
 
   useEffect(() => {
-    loadNext()
+    loadNext(true)
     return () => {
       timers.current.forEach(clearTimeout)
       engine.stop()
     }
   }, [loadNext])
+
+  // Salva o exercício ao sair da tela
+  useEffect(
+    () => () => {
+      watch.current.stop()
+      persist()
+    },
+    [persist],
+  )
+
+  // Cronômetro: só corre enquanto é a vez do jogador e o app está na tela
+  const running = status === 'playing' || status === 'wrong' || status === 'oops'
+  useEffect(() => {
+    const sw = watch.current
+    if (!running) {
+      sw.stop()
+      setElapsed(sw.ms)
+      return
+    }
+    const onVisibility = () => {
+      if (document.hidden) {
+        sw.stop()
+        persist()
+      } else {
+        sw.start()
+      }
+    }
+    if (!document.hidden) sw.start()
+    document.addEventListener('visibilitychange', onVisibility)
+    let ticks = 0
+    const id = window.setInterval(() => {
+      setElapsed(sw.ms)
+      if (++ticks % 5 === 0) persist()
+    }, 1000)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [running, persist])
 
   /** Registra o resultado uma única vez por exercício. */
   const record = useCallback(
@@ -140,6 +274,7 @@ export function PuzzlePage({ mode }: Props) {
           puzzleRating: puzzle.rating,
           ratingAfter: before,
           themes: puzzle.themes,
+          timeMs: watch.current.ms,
         })
         return
       }
@@ -154,6 +289,7 @@ export function PuzzlePage({ mode }: Props) {
         puzzleRating: puzzle.rating,
         ratingAfter: after,
         themes: puzzle.themes,
+        timeMs: watch.current.ms,
       })
       if (!success) await scheduleReview('lichess', puzzle.id)
     },
@@ -163,10 +299,11 @@ export function PuzzlePage({ mode }: Props) {
   const finish = useCallback(
     (byUser: boolean) => {
       setStatus(byUser ? 'solved' : 'failed')
+      endSession()
       // Avaliação final só aparece depois de terminar
       engine.analyze(chessRef.current.fen(), { depth: 16, onInfo: (lines) => setEvalLine(lines[0]) })
     },
-    [],
+    [endSession],
   )
 
   const onUserMove = useCallback(
@@ -187,6 +324,7 @@ export function PuzzlePage({ mode }: Props) {
         setStatus('oops')
         cleanRef.current = false
         record(false)
+        updateSession({ clean: false, recorded: true })
         later(() => {
           chessRef.current = new Chess(before)
           const prev = puzzle.moves[step - 1]
@@ -208,15 +346,17 @@ export function PuzzlePage({ mode }: Props) {
       later(() => {
         applyMove(puzzle.moves[nextStep])
         setStep(nextStep + 1)
+        updateSession({ step: nextStep + 1, hintLevel: 0 })
       }, 450)
       setStep(nextStep)
     },
-    [puzzle, status, step, applyMove, record, sync, finish],
+    [puzzle, status, step, applyMove, record, sync, finish, updateSession],
   )
 
   const showSolution = () => {
     if (!puzzle) return
     record(false)
+    endSession()
     setStatus('failed')
     let i = step
     const playNext = () => {
@@ -233,7 +373,9 @@ export function PuzzlePage({ mode }: Props) {
 
   const hint = () => {
     cleanRef.current = false
-    setHintLevel((h) => Math.min(h + 1, 2))
+    const level = Math.min(hintLevel + 1, 2)
+    setHintLevel(level)
+    updateSession({ hintLevel: level, clean: false })
   }
 
   const shapes = useMemo<DrawShape[]>(() => {
@@ -281,6 +423,9 @@ export function PuzzlePage({ mode }: Props) {
           </div>
           {themeInfo && !finished && <div className="muted small">{themeInfo.desc}</div>}
         </div>
+        {status !== 'loading' && status !== 'intro' && (
+          <span className={`timer ${finished ? 'muted' : ''}`}>⏱ {formatTime(elapsed)}</span>
+        )}
       </div>
 
       <div className="board-row">
@@ -315,6 +460,10 @@ export function PuzzlePage({ mode }: Props) {
           <div className="row between">
             <span className="muted">Exercício</span>
             <span>{puzzle.rating}</span>
+          </div>
+          <div className="row between">
+            <span className="muted">Tempo</span>
+            <span>{formatTime(elapsed)}</span>
           </div>
           {rating && (
             <div className="row between">
@@ -357,7 +506,7 @@ export function PuzzlePage({ mode }: Props) {
             >
               🔍 Analisar
             </button>
-            <button className="btn primary" onClick={loadNext}>
+            <button className="btn primary" onClick={() => loadNext()}>
               Próximo →
             </button>
           </>
