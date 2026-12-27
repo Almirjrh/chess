@@ -16,6 +16,7 @@ export function HomePage() {
   const [today, setToday] = useState({ total: 0, solved: 0 })
   const [streak, setStreak] = useState(0)
   const [due, setDue] = useState(0)
+  const [dueGame, setDueGame] = useState(0)
 
   const sync = async () => {
     setSyncing(true)
@@ -34,7 +35,8 @@ export function HomePage() {
     getPlayerRating().then((r) => setPuzzleRating(r.rating))
     todayStats().then(setToday)
     streakDays().then(setStreak)
-    dueReviews().then((d) => setDue(d.length))
+    dueReviews('lichess').then((d) => setDue(d.length))
+    dueReviews('game').then((d) => setDueGame(d.length))
     sync()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.username])
@@ -97,9 +99,14 @@ export function HomePage() {
       </section>
 
       <div className="home-actions">
+        {dueGame > 0 && (
+          <button className="btn big-btn review" onClick={() => navigate('/erros/treino')}>
+            ♟️ Treinar erros das partidas <span className="badge">{dueGame}</span>
+          </button>
+        )}
         {due > 0 && (
           <button className="btn big-btn review" onClick={() => navigate('/puzzle/review')}>
-            🔁 Revisar erros <span className="badge">{due}</span>
+            🔁 Revisar táticas <span className="badge">{due}</span>
           </button>
         )}
         <button className="btn big-btn primary" onClick={() => navigate('/puzzle/mix')}>

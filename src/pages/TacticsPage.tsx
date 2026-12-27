@@ -6,10 +6,12 @@ import { navigate } from '../lib/router'
 export function TacticsPage() {
   const [stats, setStats] = useState<Record<string, { total: number; solved: number }>>({})
   const [due, setDue] = useState(0)
+  const [dueGame, setDueGame] = useState(0)
 
   useEffect(() => {
     themeStats().then(setStats)
-    dueReviews().then((d) => setDue(d.length))
+    dueReviews('lichess').then((d) => setDue(d.length))
+    dueReviews('game').then((d) => setDueGame(d.length))
   }, [])
 
   return (
@@ -17,8 +19,16 @@ export function TacticsPage() {
       <h1>Táticas</h1>
 
       <div className="theme-list">
-        <button className="theme-item highlight" onClick={() => navigate('/posicao')}>
+        <button className="theme-item highlight" onClick={() => navigate('/erros/treino')}>
           <span className="theme-icon">♟️</span>
+          <span className="theme-text">
+            <b>Erros das minhas partidas</b>
+            <span className="muted small">Refaça as posições em que você errou, com dicas e explicação</span>
+          </span>
+          {dueGame > 0 && <span className="badge">{dueGame}</span>}
+        </button>
+        <button className="theme-item highlight" onClick={() => navigate('/posicao')}>
+          <span className="theme-icon">⚖️</span>
           <span className="theme-text">
             <b>Análise da posição</b>
             <span className="muted small">Quem está melhor em cada aspecto, veredito e plano — contra o relógio</span>

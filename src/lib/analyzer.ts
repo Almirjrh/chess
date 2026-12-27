@@ -7,6 +7,7 @@ import { db, type Game, type PosEval } from './db'
 import { syncGames } from './games'
 import { ANALYSIS_VERSION, classifyGame, gameAccuracy } from './review'
 import { getSettings, settingsReady } from './settings'
+import { queueNewMistakes } from './mistakes'
 
 /** Profundidade da 1ª passada (todos os lances) e da reanálise dos seus erros. */
 const FAST_DEPTH = 12
@@ -97,6 +98,7 @@ const needsAnalysis = (g: Game) => (!g.analysis || g.analysis.version < ANALYSIS
 
 async function loop() {
   engine = new Engine()
+  await queueNewMistakes().catch(() => 0)
   for (;;) {
     // Com o app em segundo plano, espera voltar (economiza bateria)
     if (document.hidden) {
@@ -172,6 +174,8 @@ async function analyzeGame(game: Game) {
     partialEvals: undefined,
   })
   if (priority === game.id) priority = null
+  // Os erros desta partida entram na revisão
+  await queueNewMistakes()
   emit({ version: status.version + 1 })
 }
 

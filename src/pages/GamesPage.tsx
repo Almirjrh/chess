@@ -4,6 +4,7 @@ import { formatDate, formatTimeControl, listGames, myCount } from '../lib/games'
 import { syncNow, useGamesStatus } from '../lib/analyzer'
 import { navigate } from '../lib/router'
 import { useSettings } from '../lib/settings'
+import { RatingChart } from '../components/RatingChart'
 
 const RESULT_TEXT = { win: 'Vitória', loss: 'Derrota', draw: 'Empate' }
 
@@ -68,6 +69,18 @@ export function GamesPage() {
             </div>
           )}
           {avgAcc !== null && <div className="muted tiny">Nas últimas {recent.length} partidas analisadas</div>}
+          {analyzed > 0 && (
+            <button className="btn" onClick={() => navigate('/erros')}>
+              📉 Meus erros: tipos, fases e relógio
+            </button>
+          )}
+        </section>
+      )}
+
+      {games && games.length > 1 && (
+        <section className="card">
+          <b>Rating nas Rápidas</b>
+          <RatingChart games={games} goal={1000} />
         </section>
       )}
 

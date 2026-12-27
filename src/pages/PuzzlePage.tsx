@@ -152,7 +152,7 @@ export function PuzzlePage({ mode }: Props) {
       let next = saved ? (byId.get(saved.puzzleId) ?? null) : null
       let reviewKey: string | null = null
       if (isReview) {
-        const due = await dueReviews()
+        const due = await dueReviews('lichess')
         setReviewLeft(due.length)
         // Revisão já respondida (com erro) sai da lista de pendentes, mas continua valendo
         if (next && !saved!.recorded && !due.some((r) => r.key === saved!.reviewKey)) next = null

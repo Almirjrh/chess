@@ -10,6 +10,8 @@ import { GamesPage } from './pages/GamesPage'
 import { GameReviewPage } from './pages/GameReviewPage'
 import { LookPage } from './pages/LookPage'
 import { PositionPage } from './pages/PositionPage'
+import { MistakesPage } from './pages/MistakesPage'
+import { MistakeTrainPage } from './pages/MistakeTrainPage'
 import type { Color } from './lib/chess'
 
 const TABS = [
@@ -35,9 +37,17 @@ export function App() {
     page = <PuzzlePage key={mode} mode={mode} />
   } else if (path.startsWith('/partida/')) {
     const id = path.slice('/partida/'.length)
-    page = <GameReviewPage key={id} id={id} />
+    const ply = params.get('ply')
+    page = <GameReviewPage key={`${id}:${ply}`} id={id} initialPly={ply ? Number(ply) : undefined} />
   } else if (path === '/partidas') {
     page = <GamesPage />
+  } else if (path === '/erros') {
+    page = <MistakesPage />
+  } else if (path === '/erros/treino') {
+    page = <MistakeTrainPage key="fila" />
+  } else if (path.startsWith('/erro/')) {
+    const key = path.slice('/erro/'.length)
+    page = <MistakeTrainPage key={key} mistakeKey={key} />
   } else if (path === '/posicao') {
     page = <PositionPage />
   } else if (path === '/olhar') {
@@ -53,7 +63,7 @@ export function App() {
     page = <HomePage />
   }
 
-  const activeTab = path.startsWith('/puzzle') || path === '/olhar' || path === '/posicao' ? '/taticas' : path.startsWith('/partida/') ? '/partidas' : path
+  const activeTab = path.startsWith('/puzzle') || path === '/olhar' || path === '/posicao' ? '/taticas' : path.startsWith('/partida/') || path.startsWith('/erro') ? '/partidas' : path
 
   return (
     <div className="app">

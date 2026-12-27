@@ -875,3 +875,84 @@ cg-board {
 .home-header .logo {
   height: 1.6em;
 }
+
+/* ---------- meus erros ---------- */
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) 1fr 3.2rem;
+  align-items: center;
+  gap: 8px;
+}
+.bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-track {
+  height: 10px;
+  background: var(--bg3);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  border-radius: 0 4px 4px 0;
+}
+.bar-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mistake-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mistake-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.rating-chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: pan-y;
+}
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.chart-goal {
+  stroke: var(--yellow);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.chart-axis {
+  fill: var(--muted);
+  font-size: 9px;
+}
+.chart-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-cross {
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+.chart-dot {
+  fill: var(--accent);
+  stroke: var(--bg2);
+  stroke-width: 2;
+}

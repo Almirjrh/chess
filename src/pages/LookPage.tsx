@@ -33,7 +33,7 @@ const STEPS: { phase: Phase; title: string; question: string; help: string }[] =
     phase: 'threats',
     title: 'Ameaças dele',
     question: 'O que o adversário ameaça?',
-    help: 'Veja o lance que ele acabou de jogar (casas destacadas). Toque nas SUAS peças em perigo: atacadas e sem defesa, ou atacadas por uma peça de menor valor.',
+    help: 'Veja o lance que ele acabou de jogar (casas destacadas). Toque nas SUAS peças em perigo: atacadas e sem defesa, atacadas por uma peça de menor valor ou com mais atacantes do que defensores.',
   },
   {
     phase: 'loose',

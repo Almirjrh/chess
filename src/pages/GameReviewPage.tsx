@@ -17,6 +17,8 @@ import { navigate } from '../lib/router'
 
 interface Props {
   id: string
+  /** Abre já na posição antes deste lance (vindo de um exercício) */
+  initialPly?: number
 }
 
 /** Classes que merecem atenção (pontos no gráfico, botão "próximo erro"). */
@@ -40,10 +42,10 @@ function badge(cls: MoveClass): string {
       font-weight="700" fill="#fff" font-family="sans-serif">${text}</text>`
 }
 
-export function GameReviewPage({ id }: Props) {
+export function GameReviewPage({ id, initialPly }: Props) {
   const status = useGamesStatus()
   const [game, setGame] = useState<Game | null | undefined>(undefined)
-  const [idx, setIdx] = useState(0)
+  const [idx, setIdx] = useState(initialPly ?? 0)
   const drawing = useDrawing()
   const moveListRef = useRef<HTMLDivElement>(null)
 

@@ -52,7 +52,8 @@ export function material(chess: Chess): { w: number; b: number } {
 }
 
 /**
- * Peças de `color` em perigo: atacadas e (sem defesa ou atacadas por uma peça de menor valor).
+ * Peças de `color` em perigo: atacadas e (sem defesa, atacadas por uma peça de menor valor
+ * ou com mais atacantes do que defensores).
  * Devolve, para cada uma, a casa do atacante mais barato.
  */
 export function dangerous(chess: Chess, color: PColor): Map<Square, Square> {
@@ -63,8 +64,8 @@ export function dangerous(chess: Chess, color: PColor): Map<Square, Square> {
     const attackers = chess.attackers(p.sq, enemy)
     if (!attackers.length) continue
     const cheapest = attackers.reduce((a, b) => (VALUE[chess.get(b)!.type] < VALUE[chess.get(a)!.type] ? b : a))
-    const defended = chess.attackers(p.sq, color).length > 0
-    if (!defended || VALUE[chess.get(cheapest)!.type] < VALUE[p.type]) out.set(p.sq, cheapest)
+    const defenders = chess.attackers(p.sq, color).length
+    if (!defenders || VALUE[chess.get(cheapest)!.type] < VALUE[p.type] || attackers.length > defenders) out.set(p.sq, cheapest)
   }
   return out
 }

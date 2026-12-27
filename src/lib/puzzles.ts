@@ -94,7 +94,8 @@ function startOfToday() {
   return d.getTime()
 }
 
-export async function scheduleReview(source: Review['source'], refId: string): Promise<void> {
+/** Coloca (ou recoloca) um item na revisão: vence amanhã, ou já hoje com `dueNow`. */
+export async function scheduleReview(source: Review['source'], refId: string, dueNow = false): Promise<void> {
   const key = `${source}:${refId}`
   const existing = await db.reviews.get(key)
   const now = Date.now()
@@ -102,7 +103,7 @@ export async function scheduleReview(source: Review['source'], refId: string): P
     key,
     source,
     refId,
-    due: startOfToday() + DAY,
+    due: dueNow ? now : startOfToday() + DAY,
     intervalDays: 1,
     streak: 0,
     lapses: (existing?.lapses ?? 0) + (existing ? 1 : 0),
@@ -128,8 +129,9 @@ export async function answerReview(key: string, success: boolean): Promise<'mast
   return 'next'
 }
 
-export async function dueReviews(): Promise<Review[]> {
-  return db.reviews.where('due').belowOrEqual(Date.now()).toArray()
+export async function dueReviews(source?: Review['source']): Promise<Review[]> {
+  const due = await db.reviews.where('due').belowOrEqual(Date.now()).toArray()
+  return source ? due.filter((r) => r.source === source) : due
 }
 
 // ---------- estatísticas ----------
