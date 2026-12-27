@@ -6,7 +6,8 @@ export interface Attempt {
   puzzleId: string
   date: number
   success: boolean
-  mode: 'rated' | 'review'
+  /** rated = tática com rating; review = revisão; endgame = final contra o computador; lesson = lição do Curso; book = exercício do pacote dos livros */
+  mode: 'rated' | 'review' | 'endgame' | 'lesson' | 'book'
   puzzleRating: number
   ratingAfter: number
   themes: string[]
@@ -85,6 +86,20 @@ export interface Game {
   analysis?: GameAnalysis
 }
 
+/** Exercício do pacote privado dos livros (gerado no PC, importado no celular; nunca publicado). */
+export interface BookItem {
+  id: string
+  book: string
+  /** Capítulo / seção de onde veio, para mostrar a referência */
+  ref: string
+  fen: string
+  /** Solução em UCI, começando pelo lance de quem joga (alterna com as respostas do adversário) */
+  moves: string[]
+  /** Tema do Lichess mais próximo (liga o exercício às lições do Curso) */
+  theme: string
+  title?: string
+}
+
 export interface KV {
   key: string
   value: unknown
@@ -95,6 +110,7 @@ class AppDB extends Dexie {
   reviews!: Table<Review, string>
   kv!: Table<KV, string>
   games!: Table<Game, string>
+  bookItems!: Table<BookItem, string>
 
   constructor() {
     super('xadrez-treino')
@@ -105,6 +121,9 @@ class AppDB extends Dexie {
     })
     this.version(2).stores({
       games: 'id, endTime',
+    })
+    this.version(3).stores({
+      bookItems: 'id, theme, book',
     })
   }
 }
@@ -129,7 +148,8 @@ export async function exportBackup(): Promise<Blob> {
     exportedAt: new Date().toISOString(),
     attempts: await db.attempts.toArray(),
     reviews: await db.reviews.toArray(),
-    kv: await db.kv.toArray(),
+    // A tabela de finais é recalculada no aparelho; não vai para o backup
+    kv: (await db.kv.toArray()).filter((r) => !r.key.startsWith('kpkTable')),
     games: await db.games.toArray(),
   }
   return new Blob([JSON.stringify(data)], { type: 'application/json' })

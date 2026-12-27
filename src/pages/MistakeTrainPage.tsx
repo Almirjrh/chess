@@ -4,6 +4,7 @@ import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { Board } from '../components/Board'
 import { DrawButton, DrawTools, useDrawing } from '../components/DrawTools'
+import { PlanBanner } from '../components/PlanBanner'
 import { engine } from '../lib/engine'
 import { formatLine, parseUci, playUci, pvToSan, toPortuguese } from '../lib/chess'
 import { db } from '../lib/db'
@@ -222,6 +223,8 @@ export function MistakeTrainPage({ mistakeKey }: Props) {
           )}
         </div>
       </div>
+
+      {!mistakeKey && <PlanBanner kind="mistakes" />}
 
       <div className="board-row">
         <Board

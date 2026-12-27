@@ -30,6 +30,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Lembretes: push e sincronização periódica (public/notify-sw.js)
+        importScripts: ['notify-sw.js'],
         // Engine (wasm) e banco de táticas ficam disponíveis offline
         globPatterns: ['**/*.{js,css,html,png,svg,wasm,json}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,

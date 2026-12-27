@@ -1,0 +1,42 @@
+name: Lembretes de treino
+
+# Dois avisos por dia para o celular (horário de Brasília, UTC−3). O GitHub pode atrasar alguns minutos.
+on:
+  schedule:
+    - cron: '7 11 * * *' # ~08:07 — plano do dia
+    - cron: '3 23 * * *' # ~20:03 — se ainda não treinou, lembra da sequência
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: 'Qual lembrete enviar agora'
+        type: choice
+        default: test
+        options: [test, morning, evening]
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Instalar web-push
+        run: npm install --prefix "$RUNNER_TEMP/wp" web-push@3.6.7
+      - name: Enviar aviso
+        run: node scripts/send-push.cjs
+        env:
+          NODE_PATH: ${{ runner.temp }}/wp/node_modules
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          PUSH_SUBSCRIPTIONS: ${{ secrets.PUSH_SUBSCRIPTIONS }}
+          SLOT: ${{ inputs.slot }}
+      # Repositório público sem commits por 60 dias desativa agendamentos; isto mantém o agendamento ativo
+      - name: Manter agendamento ativo
+        if: always()
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/lembretes.yml/enable" || true
+        env:
+          GH_TOKEN: ${{ github.token }}

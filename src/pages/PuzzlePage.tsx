@@ -10,14 +10,18 @@ import { parseUci, playUci, turnColor, type Color } from '../lib/chess'
 import { db, getKV, setKV } from '../lib/db'
 import {
   answerReview,
+  bookPuzzle,
   dueReviews,
   getPlayerRating,
   loadPuzzles,
+  pickBookPuzzle,
   pickPuzzle,
   scheduleReview,
   updatePlayerRating,
   type Puzzle,
 } from '../lib/puzzles'
+import { PlanBanner } from '../components/PlanBanner'
+import { LESSON_BY_ID, lessonPracticeCount } from '../lib/course'
 import { sound } from '../lib/sound'
 import { THEME_BY_KEY, themeName } from '../lib/themes'
 import { navigate } from '../lib/router'
@@ -25,8 +29,10 @@ import { navigate } from '../lib/router'
 type Status = 'loading' | 'intro' | 'playing' | 'oops' | 'wrong' | 'solved' | 'failed' | 'empty'
 
 interface Props {
-  /** Tema do Lichess, 'mix' ou 'review' */
+  /** Tema do Lichess, 'mix', 'review' ou 'book:<tema>' (pacote dos livros primeiro) */
   mode: string
+  /** Lição do Curso cujos exercícios estão sendo feitos */
+  lessonId?: string
 }
 
 /** Exercício em andamento, salvo para continuar de onde parou ao sair e voltar. */
@@ -65,9 +71,12 @@ function formatTime(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function PuzzlePage({ mode }: Props) {
+export function PuzzlePage({ mode, lessonId }: Props) {
   const isReview = mode === 'review'
-  const theme = mode === 'mix' || isReview ? null : mode
+  const isBook = mode.startsWith('book:')
+  const theme = mode === 'mix' || isReview ? null : isBook ? mode.slice(5) : mode
+  const lesson = lessonId ? LESSON_BY_ID[lessonId] : undefined
+  const [lessonCount, setLessonCount] = useState(0)
 
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null)
   const [reviewKey, setReviewKey] = useState<string | null>(null)
@@ -149,26 +158,38 @@ export function PuzzlePage({ mode }: Props) {
 
       const saved = resume ? await getKV<Session | null>(sessionKey, null) : null
       const { byId } = await loadPuzzles()
-      let next = saved ? (byId.get(saved.puzzleId) ?? null) : null
+      const find = async (id: string): Promise<Puzzle | null> => {
+        if (!id.startsWith('book:')) return byId.get(id) ?? null
+        const b = await db.bookItems.get(id.slice(5))
+        return b ? bookPuzzle(b) : null
+      }
+      let next = saved ? await find(saved.puzzleId) : null
       let reviewKey: string | null = null
       if (isReview) {
-        const due = await dueReviews('lichess')
+        const due = [...(await dueReviews('lichess')), ...(await dueReviews('book'))]
         setReviewLeft(due.length)
         // Revisão já respondida (com erro) sai da lista de pendentes, mas continua valendo
         if (next && !saved!.recorded && !due.some((r) => r.key === saved!.reviewKey)) next = null
         if (next) {
           reviewKey = saved!.reviewKey
         } else {
-          const item = due.find((r) => r.source === 'lichess' && byId.has(r.refId))
-          if (item) {
-            next = byId.get(item.refId)!
-            reviewKey = item.key
+          for (const item of due) {
+            if (item.source === 'lichess' && byId.has(item.refId)) next = byId.get(item.refId)!
+            else if (item.source === 'book') next = await find(`book:${item.refId}`)
+            if (next) {
+              reviewKey = item.key
+              break
+            }
           }
         }
         setReviewKey(reviewKey)
       } else if (!next) {
-        const { rating } = await getPlayerRating()
-        next = await pickPuzzle(theme, rating)
+        if (isBook && theme) next = await pickBookPuzzle(theme)
+        if (!next) {
+          const { rating } = await getPlayerRating()
+          // Testes mistos dos livros esgotados: segue com o Mix do Lichess
+          next = await pickPuzzle(theme === 'livro' ? null : theme, rating)
+        }
       }
       const session = next && saved?.puzzleId === next.id ? saved : null
       if (!next) {
@@ -181,8 +202,10 @@ export function PuzzlePage({ mode }: Props) {
       const chess = new Chess(next.fen)
       chessRef.current = chess
       setPuzzle(next)
-      // O jogador joga com a cor oposta à de quem move na FEN (o 1º lance é do adversário)
-      setPlayerColor(turnColor(chess) === 'white' ? 'black' : 'white')
+      // O jogador joga com a cor oposta à de quem move na FEN (o 1º lance é do adversário);
+      // nos exercícios dos livros, quem move na FEN é o próprio jogador
+      const own = turnColor(chess)
+      setPlayerColor(next.userFirst ? own : own === 'white' ? 'black' : 'white')
 
       if (session) {
         // Continua de onde parou: refaz os lances já jogados
@@ -200,6 +223,14 @@ export function PuzzlePage({ mode }: Props) {
         return
       }
 
+      if (next.userFirst) {
+        sessionRef.current = { puzzleId: next.id, reviewKey, step: 0, hintLevel: 0, clean: true, recorded: false, elapsed: 0 }
+        setStep(0)
+        sync()
+        setStatus('playing')
+        persist()
+        return
+      }
       sessionRef.current = { puzzleId: next.id, reviewKey, step: 1, hintLevel: 0, clean: true, recorded: false, elapsed: 0 }
       setStep(1)
       sync()
@@ -210,8 +241,12 @@ export function PuzzlePage({ mode }: Props) {
         persist()
       }, 700)
     },
-    [isReview, theme, sync, applyMove, sessionKey, persist, endSession],
+    [isReview, isBook, theme, sync, applyMove, sessionKey, persist, endSession],
   )
+
+  useEffect(() => {
+    if (lesson) lessonPracticeCount(lesson).then((c) => setLessonCount(c.done))
+  }, [lesson])
 
   useEffect(() => {
     loadNext(true)
@@ -265,6 +300,22 @@ export function PuzzlePage({ mode }: Props) {
     async (success: boolean) => {
       if (recordedRef.current || !puzzle) return
       recordedRef.current = true
+      if (puzzle.source === 'book' && !(isReview && reviewKey)) {
+        // Exercícios dos livros não mexem no rating; os errados entram na revisão
+        await db.attempts.add({
+          puzzleId: puzzle.id,
+          date: Date.now(),
+          success,
+          mode: 'book',
+          puzzleRating: 0,
+          ratingAfter: (await getPlayerRating()).rating,
+          themes: puzzle.themes,
+          timeMs: watch.current.ms,
+        })
+        if (!success) await scheduleReview('book', puzzle.id.slice(5))
+        if (lesson) setLessonCount((await lessonPracticeCount(lesson)).done)
+        return
+      }
       if (isReview && reviewKey) {
         await answerReview(reviewKey, success)
         const before = (await getPlayerRating()).rating
@@ -294,8 +345,9 @@ export function PuzzlePage({ mode }: Props) {
         timeMs: watch.current.ms,
       })
       if (!success) await scheduleReview('lichess', puzzle.id)
+      if (lesson) setLessonCount((await lessonPracticeCount(lesson)).done)
     },
-    [puzzle, isReview, reviewKey],
+    [puzzle, isReview, reviewKey, lesson],
   )
 
   const finish = useCallback(
@@ -405,8 +457,8 @@ export function PuzzlePage({ mode }: Props) {
           ) : (
             <h2>Nenhum exercício encontrado</h2>
           )}
-          <button className="btn primary" onClick={() => navigate('/taticas')}>
-            Voltar às táticas
+          <button className="btn primary" onClick={() => navigate(lessonId ? `/licao/${lessonId}` : '/')}>
+            {lessonId ? 'Voltar à lição' : 'Voltar ao início'}
           </button>
         </div>
       </div>
@@ -416,12 +468,18 @@ export function PuzzlePage({ mode }: Props) {
   return (
     <div className="page puzzle-page">
       <div className="puzzle-header">
-        <button className="btn ghost small" onClick={() => navigate('/taticas')}>
+        <button className="btn ghost small" onClick={() => navigate(lessonId ? `/licao/${lessonId}` : '/taticas')}>
           ←
         </button>
         <div>
           <div className="puzzle-title">
-            {isReview ? `🔁 Revisão (${reviewLeft} pendentes)` : themeInfo ? `${themeInfo.icon} ${themeInfo.name}` : '🎲 Mix'}
+            {isReview
+              ? `🔁 Revisão (${reviewLeft} pendentes)`
+              : themeInfo
+                ? `${themeInfo.icon} ${themeInfo.name}`
+                : theme === 'livro'
+                  ? '📚 Testes dos livros'
+                  : '🎲 Mix'}
           </div>
           {themeInfo && !finished && <div className="muted small">{themeInfo.desc}</div>}
         </div>
@@ -429,6 +487,17 @@ export function PuzzlePage({ mode }: Props) {
           <span className={`timer ${finished ? 'muted' : ''}`}>⏱ {formatTime(elapsed)}</span>
         )}
       </div>
+
+      {lesson ? (
+        <button className={`plan-banner ${lessonCount >= lesson.practice.count ? 'done' : ''}`} onClick={() => navigate(`/licao/${lesson.id}`)}>
+          <span>
+            📘 Lição: {lesson.title}
+          </span>
+          <b>{lessonCount >= lesson.practice.count ? 'Concluir lição →' : `${lessonCount}/${lesson.practice.count}`}</b>
+        </button>
+      ) : (
+        (isReview || theme) && <PlanBanner kind={isReview ? 'review' : 'tactics'} theme={theme ?? undefined} />
+      )}
 
       <div className="board-row">
         <EvalBar line={evalLine} orientation={playerColor} hidden={!finished} />
@@ -464,7 +533,7 @@ export function PuzzlePage({ mode }: Props) {
         <div className="card puzzle-result">
           <div className="row between">
             <span className="muted">Exercício</span>
-            <span>{puzzle.rating}</span>
+            <span>{puzzle.source === 'book' ? `📚 ${puzzle.ref}` : puzzle.rating}</span>
           </div>
           <div className="row between">
             <span className="muted">Tempo</span>
@@ -512,9 +581,15 @@ export function PuzzlePage({ mode }: Props) {
             >
               🔍 Analisar
             </button>
-            <button className="btn primary" onClick={() => loadNext()}>
-              Próximo →
-            </button>
+            {lesson && lessonCount >= lesson.practice.count ? (
+              <button className="btn primary" onClick={() => navigate(`/licao/${lesson.id}`)}>
+                Concluir lição ✓
+              </button>
+            ) : (
+              <button className="btn primary" onClick={() => loadNext()}>
+                Próximo →
+              </button>
+            )}
           </>
         )}
       </div>

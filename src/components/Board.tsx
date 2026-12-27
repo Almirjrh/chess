@@ -152,8 +152,12 @@ export function Board({ chess, fen, orientation, movableColor, lastMove, shapes,
     else cg.current?.set({ fen }) // cancelou: desfaz o lance visual
   }
 
+  // O Chessground guarda a posição do tabuleiro na tela; se algo acima aparece depois (ex.: faixa do plano),
+  // o tabuleiro desce e os toques cairiam na casa errada. Recalcula a cada toque.
+  const refreshBounds = () => cg.current?.state.dom.bounds.clear()
+
   return (
-    <div className={`board-wrap ${draw?.active ? 'drawing' : ''}`}>
+    <div className={`board-wrap ${draw?.active ? 'drawing' : ''}`} onPointerDownCapture={refreshBounds}>
       <div ref={el} className="board" />
       {draw?.active && (
         <div

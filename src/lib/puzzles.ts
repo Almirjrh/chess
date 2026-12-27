@@ -1,13 +1,18 @@
 // Banco de táticas (Lichess, CC0), rating de táticas do jogador e revisão espaçada.
-import { db, getKV, setKV, type Review } from './db'
+import { db, getKV, setKV, type BookItem, type Review } from './db'
 
 export interface Puzzle {
   id: string
   fen: string
-  /** moves[0] é o lance do adversário; a partir daí alternam jogador/adversário */
+  /** moves[0] é o lance do adversário; a partir daí alternam jogador/adversário (exceto com `userFirst`) */
   moves: string[]
   rating: number
   themes: string[]
+  /** Exercício do pacote dos livros: o jogador faz o primeiro lance */
+  userFirst?: boolean
+  source?: 'book'
+  /** Referência (livro/capítulo) */
+  ref?: string
 }
 
 interface PuzzleFile {
@@ -37,6 +42,29 @@ export function loadPuzzles() {
     cache.catch(() => (cache = null))
   }
   return cache
+}
+
+/** Converte um exercício do pacote dos livros para o formato dos exercícios. */
+export function bookPuzzle(b: BookItem): Puzzle {
+  return {
+    id: `book:${b.id}`,
+    fen: b.fen,
+    moves: b.moves,
+    rating: 0,
+    themes: [b.theme],
+    userFirst: true,
+    source: 'book',
+    ref: `${b.book} · ${b.ref}`,
+  }
+}
+
+/** Próximo exercício do pacote dos livros deste tema que ainda não foi feito. */
+export async function pickBookPuzzle(theme: string): Promise<Puzzle | null> {
+  const items = await db.bookItems.where('theme').equals(theme).sortBy('id')
+  if (!items.length) return null
+  const seen = new Set((await db.attempts.where('mode').equals('book').toArray()).map((a) => a.puzzleId))
+  const next = items.find((b) => !seen.has(`book:${b.id}`))
+  return next ? bookPuzzle(next) : null
 }
 
 // ---------- rating de táticas ----------
