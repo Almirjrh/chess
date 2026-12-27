@@ -97,6 +97,22 @@ function castling(board) {
 
 const uciOf = (m) => m.from + m.to + (m.promotion ?? '')
 
+/** Posição possível? (diagramas mal lidos podem travar o Stockfish) */
+function sane(fen) {
+  const board = fen.split(' ')[0]
+  if ((board.match(/K/g) ?? []).length !== 1 || (board.match(/k/g) ?? []).length !== 1) return false
+  const rows = board.split('/')
+  if (/[pP]/.test(rows[0]) || /[pP]/.test(rows[7])) return false
+  // Quem não joga não pode estar em xeque
+  const parts = fen.split(' ')
+  parts[1] = parts[1] === 'w' ? 'b' : 'w'
+  try {
+    return !new Chess(parts.join(' ')).inCheck()
+  } catch {
+    return false
+  }
+}
+
 /** Confere se `key` é o melhor lance em `fen`, com folga; devolve a solução (UCI) ou null. */
 async function solve(fen, keyUci) {
   const moves = []
@@ -145,6 +161,7 @@ for (const d of diagrams) {
     } catch {
       continue
     }
+    if (!sane(start.fen()) || start.isGameOver()) continue
     tried++
     // P0: a posição do diagrama; P1: depois do primeiro lance citado (testes do tipo "e se ele jogar…?")
     const legalAt = (c, from = 0) => {
@@ -161,7 +178,7 @@ for (const d of diagrams) {
     if (!sol) {
       const p1 = new Chess(start.fen())
       p1.move(k0.m.san)
-      const k1 = legalAt(p1, k0.i + 1)
+      const k1 = p1.isGameOver() ? null : legalAt(p1, k0.i + 1)
       if (k1) {
         sol = await solve(p1.fen(), uciOf(k1.m))
         fen = p1.fen()
