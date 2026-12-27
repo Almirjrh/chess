@@ -63,13 +63,20 @@ export function bookPuzzle(b: BookItem): Puzzle {
   }
 }
 
-/** Próximo exercício do pacote dos livros deste tema que ainda não foi feito. */
-export async function pickBookPuzzle(theme: string): Promise<Puzzle | null> {
+/**
+ * Próximo exercício do pacote dos livros deste tema que ainda não foi feito.
+ * Com `cycle`, depois de fazer todos recomeça pelo feito há mais tempo (temas sem exercícios do Lichess).
+ */
+export async function pickBookPuzzle(theme: string, cycle = false): Promise<Puzzle | null> {
   const items = await db.bookItems.where('theme').equals(theme).sortBy('id')
   if (!items.length) return null
-  const seen = new Set((await db.attempts.where('mode').equals('book').toArray()).map((a) => a.puzzleId))
-  const next = items.find((b) => !seen.has(`book:${b.id}`))
-  return next ? bookPuzzle(next) : null
+  const last = new Map<string, number>()
+  for (const a of await db.attempts.where('mode').equals('book').toArray()) last.set(a.puzzleId, Math.max(a.date, last.get(a.puzzleId) ?? 0))
+  const next = items.find((b) => !last.has(`book:${b.id}`))
+  if (next) return bookPuzzle(next)
+  if (!cycle) return null
+  const oldest = [...items].sort((a, b) => (last.get(`book:${a.id}`) ?? 0) - (last.get(`book:${b.id}`) ?? 0))[0]
+  return bookPuzzle(oldest)
 }
 
 // ---------- rating de táticas ----------

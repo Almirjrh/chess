@@ -117,6 +117,21 @@ export const ENDGAMES: EndgameInfo[] = [
   },
 ]
 
+/** Capítulos do livro de Finais: temas dos exercícios do pacote privado (#/puzzle/book:<key>). */
+export const BOOK_ENDGAME_CHAPTERS: { key: string; name: string; icon: string }[] = [
+  { key: 'finalMates', name: 'Mates básicos', icon: '♚' },
+  { key: 'finalPeoes', name: 'Rei e peão', icon: '♙' },
+  { key: 'finalDama', name: 'Dama e peão', icon: '♕' },
+  { key: 'finalTorre', name: 'Finais de Torre', icon: '♖' },
+  { key: 'finalBispo', name: 'Finais de Bispo', icon: '♗' },
+  { key: 'finalCavalo', name: 'Finais de Cavalo', icon: '♘' },
+  { key: 'finalBispoCavalo', name: 'Bispo contra Cavalo', icon: '⚖️' },
+  { key: 'finalTorreMenor', name: 'Torre contra peças menores', icon: '🏰' },
+  { key: 'finalRaros', name: 'Os raros e os "perfeitos"', icon: '💎' },
+]
+
+export const BOOK_ENDGAME_BY_KEY = Object.fromEntries(BOOK_ENDGAME_CHAPTERS.map((c) => [c.key, c]))
+
 export const ENDGAME_BY_KEY = Object.fromEntries(ENDGAMES.map((e) => [e.key, e])) as Record<EndgameKey, EndgameInfo>
 
 // ---------- posições ----------

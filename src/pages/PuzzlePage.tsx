@@ -22,6 +22,7 @@ import {
 } from '../lib/puzzles'
 import { PlanBanner } from '../components/PlanBanner'
 import { LESSON_BY_ID, lessonPracticeCount } from '../lib/course'
+import { BOOK_ENDGAME_BY_KEY } from '../lib/endgames'
 import { sound } from '../lib/sound'
 import { THEME_BY_KEY, themeName } from '../lib/themes'
 import { navigate } from '../lib/router'
@@ -76,6 +77,7 @@ export function PuzzlePage({ mode, lessonId }: Props) {
   const isBook = mode.startsWith('book:')
   const theme = mode === 'mix' || isReview ? null : isBook ? mode.slice(5) : mode
   const lesson = lessonId ? LESSON_BY_ID[lessonId] : undefined
+  const bookEndgame = theme ? BOOK_ENDGAME_BY_KEY[theme] : undefined
   const [lessonCount, setLessonCount] = useState(0)
   /** Lance alternativo aceito num exercício dos livros */
   const [altNote, setAltNote] = useState<string | null>(null)
@@ -189,7 +191,7 @@ export function PuzzlePage({ mode, lessonId }: Props) {
         }
         setReviewKey(reviewKey)
       } else if (!next) {
-        if (isBook && theme) next = await pickBookPuzzle(theme)
+        if (isBook && theme) next = await pickBookPuzzle(theme, !!BOOK_ENDGAME_BY_KEY[theme])
         if (!next) {
           const { rating } = await getPlayerRating()
           // Testes mistos dos livros esgotados: segue com o Mix do Lichess
@@ -496,7 +498,10 @@ export function PuzzlePage({ mode, lessonId }: Props) {
   return (
     <div className="page puzzle-page">
       <div className="puzzle-header">
-        <button className="btn ghost small" onClick={() => navigate(lessonId ? `/licao/${lessonId}` : '/taticas')}>
+        <button
+          className="btn ghost small"
+          onClick={() => navigate(lessonId ? `/licao/${lessonId}` : bookEndgame ? '/finais' : '/taticas')}
+        >
           ←
         </button>
         <div>
@@ -505,9 +510,11 @@ export function PuzzlePage({ mode, lessonId }: Props) {
               ? `🔁 Revisão (${reviewLeft} pendentes)`
               : themeInfo
                 ? `${themeInfo.icon} ${themeInfo.name}`
-                : theme === 'livro'
-                  ? '📚 Testes dos livros'
-                  : '🎲 Mix'}
+                : bookEndgame
+                  ? `${bookEndgame.icon} ${bookEndgame.name}`
+                  : theme === 'livro'
+                    ? '📚 Testes dos livros'
+                    : '🎲 Mix'}
           </div>
           {themeInfo && !finished && <div className="muted small">{themeInfo.desc}</div>}
         </div>
@@ -524,7 +531,7 @@ export function PuzzlePage({ mode, lessonId }: Props) {
           <b>{lessonCount >= lesson.practice.count ? 'Concluir lição →' : `${lessonCount}/${lesson.practice.count}`}</b>
         </button>
       ) : (
-        (isReview || theme) && <PlanBanner kind={isReview ? 'review' : 'tactics'} theme={theme ?? undefined} />
+        (isReview || (theme && !bookEndgame)) && <PlanBanner kind={isReview ? 'review' : 'tactics'} theme={theme ?? undefined} />
       )}
 
       <div className="board-row">
@@ -601,7 +608,7 @@ export function PuzzlePage({ mode, lessonId }: Props) {
           <div className="tags">
             {puzzle.themes.map((t) => (
               <span key={t} className="tag">
-                {themeName(t)}
+                {BOOK_ENDGAME_BY_KEY[t]?.name ?? (t === 'livro' ? 'Testes dos livros' : themeName(t))}
               </span>
             ))}
           </div>

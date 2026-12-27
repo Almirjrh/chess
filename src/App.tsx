@@ -83,7 +83,9 @@ export function App() {
   }
 
   const activeTab =
-    path.startsWith('/puzzle') || path === '/olhar' || path === '/posicao'
+    path.startsWith('/puzzle/book:final')
+      ? '/finais'
+      : path.startsWith('/puzzle') || path === '/olhar' || path === '/posicao'
       ? '/taticas'
       : path.startsWith('/partida/') || path.startsWith('/erro')
         ? '/partidas'

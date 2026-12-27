@@ -1,5 +1,5 @@
-// Monta o pacote PRIVADO de exercícios do livro de Táticas (nunca vai para o repositório).
-// Entrada: conteudo-privado/diagramas-taticas.json (scripts/extract_book_diagrams.py)
+// Monta o pacote PRIVADO de exercícios dos livros de Táticas e Finais (nunca vai para o repositório).
+// Entrada: conteudo-privado/diagramas-<livro>.json (scripts/extract_book_diagrams.py)
 // Saída:   conteudo-privado/pacote-livros.json → importar no celular em Config › Pacote dos livros.
 //
 // Quem manda é o autor: o lance-chave é o que ele marca com "!" (nunca um marcado com "?") e a continuação é
@@ -13,7 +13,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const { Chess } = await import(pathToFileURL(join(ROOT, 'node_modules/chess.js/dist/esm/chess.js')).href)
-const IN = join(ROOT, 'conteudo-privado', 'diagramas-taticas.json')
+const BOOKS = [
+  { file: 'diagramas-taticas.json', name: 'Xadrez Vitorioso – Táticas', prefix: 'taticas', pageOffset: 0 },
+  // Finais: texto corrido — o diagrama e logo depois a linha principal do autor
+  { file: 'diagramas-finais.json', name: 'Xadrez Vitorioso – Finais', prefix: 'finais', pageOffset: 1, narrative: true },
+]
 const OUT = join(ROOT, 'conteudo-privado', 'pacote-livros.json')
 const DEPTH = 14
 /** O lance do livro é descartado só se ficar mais de 2 peões abaixo do melhor e sem vantagem clara. */
@@ -147,10 +151,13 @@ const uciOf = (m) => m.from + m.to + (m.promotion ?? '')
  * Exercício a partir de `fen`: lance-chave do autor (marcado com "!" de preferência) e a linha dele em seguida.
  * Devolve { moves, why } — moves = null quando nada serve.
  */
-async function fromAuthor(fen, toks) {
+async function fromAuthor(fen, toks, mainLine = false) {
   const start = new Chess(fen)
-  const cands = toks.map((t, i) => ({ t, i, m: fits(start, t) })).filter((c) => c.m && !c.t.bad)
-  cands.sort((a, b) => Number(b.t.good) - Number(a.t.good)) // "!" primeiro, depois a ordem do texto
+  let cands = toks.map((t, i) => ({ t, i, m: fits(start, t) })).filter((c) => c.m && !c.t.bad)
+  // Texto corrido: o lance-chave é o próximo da linha principal (um dos 2 primeiros lances citados);
+  // nos outros, "!" primeiro e depois a ordem do texto
+  if (mainLine) cands = cands.filter((c) => c.i <= 1).slice(0, 1)
+  else cands.sort((a, b) => Number(b.t.good) - Number(a.t.good))
   for (const cand of cands) {
     const check = await acceptable(fen, uciOf(cand.m), cand.t.good ? MAX_LOSS : 100)
     if (!check.ok) continue
@@ -187,26 +194,39 @@ function clean(text) {
 }
 
 // ---------- montagem ----------
-const diagrams = JSON.parse(readFileSync(IN, 'utf8'))
 const items = []
 const reasons = {}
 const reason = (r) => (reasons[r] = (reasons[r] ?? 0) + 1)
-for (const d of diagrams) {
+for (const book of BOOKS) {
+  let diagrams
+  try {
+    diagrams = JSON.parse(readFileSync(join(ROOT, 'conteudo-privado', book.file), 'utf8'))
+  } catch {
+    console.log(`${book.name}: ${book.file} não encontrado (rode extract_book_diagrams.py)`)
+    continue
+  }
+  console.log(`\n${book.name}`)
+  for (const d of diagrams) await processDiagram(book, d)
+}
+
+async function processDiagram(book, d) {
   if (!d.board) {
     reason('diagrama não decodificado')
-    continue
+    return
   }
   if (!d.theme || !d.label) {
     reason('fora dos capítulos de exercícios')
-    continue
+    return
   }
   const isTest = d.label.startsWith('Teste')
   const solToks = tokens(d.solution)
   const allToks = isTest ? [...tokens(d.question), ...solToks] : solToks
   if (!solToks.length) {
     reason('o texto não traz lances')
-    continue
+    return
   }
+  // Número do lance na posição: o do primeiro lance numerado do texto (finais começam no meio da partida)
+  const fullmove = solToks.find((t) => t.num !== null)?.num ?? 1
   const first = (d.solution ?? '').match(/\b1\s*\.(\s*\.\s*\.)?/)
   const sides = d.side ? [d.side] : first?.[1] ? ['b', 'w'] : ['w', 'b']
   let result = null
@@ -214,14 +234,35 @@ for (const d of diagrams) {
   for (const side of sides) {
     let start
     try {
-      start = new Chess(`${d.board} ${side} ${castling(d.board)} - 0 1`)
+      start = new Chess(`${d.board} ${side} ${castling(d.board)} - 0 ${fullmove}`)
     } catch {
       continue
     }
     if (!sane(start.fen()) || start.isGameOver()) continue
-    // P0: a posição do diagrama
-    let r = await fromAuthor(start.fen(), solToks)
+    let r = { moves: null, why: 'nenhum lance citado cabe na posição' }
     let fen = start.fen()
+    if (book.narrative) {
+      // Você joga com o lado que ganha (ou segura o empate): se quem joga no diagrama está perdendo,
+      // o lance dele (o primeiro da linha do autor) é jogado antes e o exercício começa depois.
+      const losing = (await evaluate(start.fen())).score < -150
+      const first = solToks.map((t, i) => ({ i, m: fits(start, t) })).find((x) => x.m && x.i <= 1)
+      if (losing && first) {
+        const p1 = new Chess(start.fen())
+        p1.move(first.m.san)
+        if (!p1.isGameOver()) {
+          r = await fromAuthor(p1.fen(), solToks.slice(first.i + 1), true)
+          fen = p1.fen()
+        }
+      } else r = await fromAuthor(start.fen(), solToks, true)
+      why = r.why
+      if (r.moves) {
+        result = { fen, moves: r.moves }
+        break
+      }
+      continue
+    }
+    // P0: a posição do diagrama
+    r = await fromAuthor(start.fen(), solToks)
     // P1: depois do lance "isca" (ex.: "as pretas jogam 1...Cxb3 de modo triunfal… mas 2.Bd5+!")
     if (!r.moves) {
       // a isca marcada pelo autor ("??"/"?" ou condenada no texto) tem preferência
@@ -247,13 +288,13 @@ for (const d of diagrams) {
   }
   if (!result) {
     reason(why)
-    continue
+    return
   }
   reason('aprovado')
   items.push({
-    id: `taticas-${String(d.page).padStart(3, '0')}-${d.label.replace(/\s+/g, '').toLowerCase()}`,
-    book: 'Xadrez Vitorioso – Táticas',
-    ref: `${d.label}${d.chapter ? ` · cap. ${d.chapter}` : ''} · p. ${d.page}`,
+    id: `${book.prefix}-${String(d.page).padStart(3, '0')}-${d.label.replace(/\s+/g, '').toLowerCase()}`,
+    book: book.name,
+    ref: `${d.label}${d.chapter ? ` · cap. ${d.chapter}` : ''} · p. ${d.page + book.pageOffset}`,
     fen: result.fen,
     moves: result.moves,
     theme: d.theme,
@@ -262,6 +303,7 @@ for (const d of diagrams) {
   })
   process.stdout.write('.')
 }
+
 sf.kill()
 writeFileSync(OUT, JSON.stringify({ app: 'skabush-livros', version: 2, createdAt: new Date().toISOString(), items }, null, 1))
 const byTheme = {}
