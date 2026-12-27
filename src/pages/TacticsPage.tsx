@@ -17,6 +17,20 @@ export function TacticsPage() {
       <h1>Táticas</h1>
 
       <div className="theme-list">
+        <button className="theme-item highlight" onClick={() => navigate('/posicao')}>
+          <span className="theme-icon">♟️</span>
+          <span className="theme-text">
+            <b>Análise da posição</b>
+            <span className="muted small">Quem está melhor em cada aspecto, veredito e plano — contra o relógio</span>
+          </span>
+        </button>
+        <button className="theme-item highlight" onClick={() => navigate('/olhar')}>
+          <span className="theme-icon">🧠</span>
+          <span className="theme-text">
+            <b>Treino de olhar (lances)</b>
+            <span className="muted small">Material, ameaças, peças soltas, xeques e lances candidatos</span>
+          </span>
+        </button>
         <button className="theme-item highlight" onClick={() => navigate('/puzzle/mix')}>
           <span className="theme-icon">🎲</span>
           <span className="theme-text">

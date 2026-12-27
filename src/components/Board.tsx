@@ -19,6 +19,8 @@ interface Props {
   lastMove?: [string, string]
   shapes?: DrawShape[]
   onMove?: (uci: string) => void
+  /** Toque numa casa (com ou sem peça), para exercícios de marcar peças */
+  onSelect?: (square: string) => void
   /** Modo de desenho de setas pelo toque */
   draw?: DrawState
 }
@@ -30,16 +32,18 @@ const PROMO_PIECES = [
   { role: 'n', name: 'knight' },
 ]
 
-export function Board({ chess, fen, orientation, movableColor, lastMove, shapes, onMove, draw }: Props) {
+export function Board({ chess, fen, orientation, movableColor, lastMove, shapes, onMove, onSelect, draw }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const cg = useRef<Api | null>(null)
   const onMoveRef = useRef(onMove)
+  const onSelectRef = useRef(onSelect)
   const [promo, setPromo] = useState<{ from: string; to: string; color: Color } | null>(null)
   const settings = useSettings()
   const prevFen = useRef(fen)
   // Desenho em andamento: casa inicial, última casa sob o dedo e o que já estava desenhado
   const stroke = useRef<{ from: Key; to: Key; base: DrawShape[] } | null>(null)
   onMoveRef.current = onMove
+  onSelectRef.current = onSelect
 
   // Cria o tabuleiro uma vez
   useEffect(() => {
@@ -50,6 +54,7 @@ export function Board({ chess, fen, orientation, movableColor, lastMove, shapes,
       premovable: { enabled: false },
       draggable: { showGhost: true },
       drawable: { enabled: true, visible: true, eraseOnClick: false },
+      events: { select: (key) => onSelectRef.current?.(key) },
     })
     const ro = new ResizeObserver(() => cg.current?.redrawAll())
     ro.observe(el.current)

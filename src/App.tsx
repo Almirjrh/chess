@@ -8,6 +8,8 @@ import { AnalysisPage } from './pages/AnalysisPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { GamesPage } from './pages/GamesPage'
 import { GameReviewPage } from './pages/GameReviewPage'
+import { LookPage } from './pages/LookPage'
+import { PositionPage } from './pages/PositionPage'
 import type { Color } from './lib/chess'
 
 const TABS = [
@@ -36,6 +38,10 @@ export function App() {
     page = <GameReviewPage key={id} id={id} />
   } else if (path === '/partidas') {
     page = <GamesPage />
+  } else if (path === '/posicao') {
+    page = <PositionPage />
+  } else if (path === '/olhar') {
+    page = <LookPage />
   } else if (path === '/taticas') {
     page = <TacticsPage />
   } else if (path === '/analise') {
@@ -47,7 +53,7 @@ export function App() {
     page = <HomePage />
   }
 
-  const activeTab = path.startsWith('/puzzle') ? '/taticas' : path.startsWith('/partida/') ? '/partidas' : path
+  const activeTab = path.startsWith('/puzzle') || path === '/olhar' || path === '/posicao' ? '/taticas' : path.startsWith('/partida/') ? '/partidas' : path
 
   return (
     <div className="app">
