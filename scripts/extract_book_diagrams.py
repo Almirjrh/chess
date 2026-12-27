@@ -20,11 +20,13 @@ OUT = ROOT / 'conteudo-privado' / 'diagramas-taticas.json'
 
 # Capítulo (pela página de início) → tema do Lichess usado nas lições
 CHAPTERS = [
-    (19, 2, 'fork'), (39, 3, 'pin'), (47, 4, 'skewer'), (51, 5, 'mateIn2'), (69, 6, 'deflection'),
+    (15, 1, 'livro'), (19, 2, 'fork'), (39, 3, 'pin'), (47, 4, 'skewer'), (51, 5, 'mateIn2'), (69, 6, 'deflection'),
     (75, 7, 'mateIn2'), (85, 8, 'promotion'), (93, 9, 'attraction'), (97, 10, 'clearance'),
-    (103, 11, 'xRayAttack'), (109, 12, 'intermezzo'), (111, 13, None), (125, 14, 'livro'),
+    (103, 11, 'xRayAttack'), (109, 12, 'intermezzo'), (111, 13, 'defensiveMove'), (125, 14, 'livro'),
     (177, 21, 'livro'), (183, 24, None),
 ]
+# Linhas que são parte de um diagrama (não entram nos comentários)
+DIAGRAM_LINE = re.compile(r'^(/\.0\d|/FL|!"|.?[ +A-Za-z]{8}%$|/\W{8}\)$|(Diagrama|Teste) \d+\.?( Jogam as (brancas|pretas)\.?)?$)')
 
 # Fonte da Parte 1 (nomes de glifo): máscara (casa escura) + peça; maiúscula = branca
 MASKS = set('ztmvws')
@@ -166,9 +168,15 @@ def main():
                 d['side'] = 'w' if 'Jogam as brancas' in q else 'b' if 'Jogam as pretas' in q else None
         else:
             # Texto do capítulo que cita o diagrama (mesma página e vizinhas)
-            near = ' '.join(pages[max(0, d['page'] - 1):d['page'] + 2])
-            spots = [m.start() for m in re.finditer(rf'Diagramas? (?:\d+ e )?{num}\b', near)]
-            d['solution'] = re.sub(r'\s+', ' ', ' '.join(near[s:s + 700] for s in spots))
+            # Do ponto em que o diagrama é citado até a citação de outro diagrama (máx. ~900 letras),
+            # sem as linhas dos diagramas
+            near = ' '.join(l for l in '\n'.join(pages[max(0, d['page'] - 1):d['page'] + 2]).split('\n') if not DIAGRAM_LINE.match(l.strip()))
+            parts = []
+            for m in re.finditer(rf'Diagramas? (?:\d+ e )?{num}\b', near):
+                rest = near[m.start():m.start() + 900]
+                other = [o.start() for o in re.finditer(r'Diagramas? (\d+)', rest) if o.start() > 0 and int(o.group(1)) != num]
+                parts.append(rest[:other[0]] if other else rest)
+            d['solution'] = re.sub(r'\s+', ' ', ' '.join(parts))
 
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(diagrams, ensure_ascii=False, indent=1), encoding='utf-8')

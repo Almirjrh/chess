@@ -13,6 +13,9 @@ export interface Puzzle {
   source?: 'book'
   /** Referência (livro/capítulo) */
   ref?: string
+  /** Pergunta e comentário do autor (exercícios dos livros) */
+  question?: string
+  note?: string
 }
 
 interface PuzzleFile {
@@ -55,6 +58,8 @@ export function bookPuzzle(b: BookItem): Puzzle {
     userFirst: true,
     source: 'book',
     ref: `${b.book} · ${b.ref}`,
+    question: b.title,
+    note: b.note,
   }
 }
 

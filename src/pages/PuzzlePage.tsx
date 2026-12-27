@@ -5,8 +5,8 @@ import type { Key } from 'chessground/types'
 import { Board } from '../components/Board'
 import { EvalBar } from '../components/EvalBar'
 import { DrawButton, DrawTools, useDrawing } from '../components/DrawTools'
-import { engine, type EngineLine } from '../lib/engine'
-import { parseUci, playUci, turnColor, type Color } from '../lib/chess'
+import { engine, winPercent, type EngineLine } from '../lib/engine'
+import { parseUci, playUci, toPortuguese, turnColor, type Color } from '../lib/chess'
 import { db, getKV, setKV } from '../lib/db'
 import {
   answerReview,
@@ -26,7 +26,7 @@ import { sound } from '../lib/sound'
 import { THEME_BY_KEY, themeName } from '../lib/themes'
 import { navigate } from '../lib/router'
 
-type Status = 'loading' | 'intro' | 'playing' | 'oops' | 'wrong' | 'solved' | 'failed' | 'empty'
+type Status = 'loading' | 'intro' | 'playing' | 'checking' | 'oops' | 'wrong' | 'solved' | 'failed' | 'empty'
 
 interface Props {
   /** Tema do Lichess, 'mix', 'review' ou 'book:<tema>' (pacote dos livros primeiro) */
@@ -77,8 +77,12 @@ export function PuzzlePage({ mode, lessonId }: Props) {
   const theme = mode === 'mix' || isReview ? null : isBook ? mode.slice(5) : mode
   const lesson = lessonId ? LESSON_BY_ID[lessonId] : undefined
   const [lessonCount, setLessonCount] = useState(0)
+  /** Lance alternativo aceito num exercício dos livros */
+  const [altNote, setAltNote] = useState<string | null>(null)
 
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null)
+  const puzzleRef = useRef<Puzzle | null>(null)
+  puzzleRef.current = puzzle
   const [reviewKey, setReviewKey] = useState<string | null>(null)
   const [reviewLeft, setReviewLeft] = useState(0)
   const chessRef = useRef(new Chess())
@@ -151,6 +155,7 @@ export function PuzzlePage({ mode, lessonId }: Props) {
       recordedRef.current = false
       cleanRef.current = true
       setRating(null)
+      setAltNote(null)
       setEvalLine(undefined)
       setLastMove(undefined)
       watch.current.reset()
@@ -373,7 +378,7 @@ export function PuzzlePage({ mode, lessonId }: Props) {
       // (promoção a Dama é implícita: "e7e8" e "e7e8q" valem o mesmo)
       const norm = (u: string) => (u.length === 5 && u[4] === 'q' ? u.slice(0, 4) : u)
       const correct = norm(uci) === norm(expected) || chess.isCheckmate()
-      if (!correct) {
+      const reject = () => {
         sound.error()
         setStatus('oops')
         cleanRef.current = false
@@ -385,6 +390,29 @@ export function PuzzlePage({ mode, lessonId }: Props) {
           sync(prev ? parseUci(prev) : undefined)
           setStatus('wrong')
         }, 600)
+      }
+      if (!correct && puzzle.source === 'book') {
+        // Livros: um lance diferente do autor vale se o Stockfish o achar tão bom quanto (até 3% de chance de vitória)
+        setStatus('checking')
+        const current = puzzle
+        void (async () => {
+          const ref = new Chess(before)
+          const authorMove = playUci(ref, expected)
+          const mine = await engine.analyze(chess.fen(), { depth: 12 })
+          const theirs = await engine.analyze(ref.fen(), { depth: 12 })
+          if (current !== puzzleRef.current) return
+          const pov = (l: EngineLine) => (playerColor === 'white' ? winPercent(l) : 100 - winPercent(l))
+          if (mine.lines[0] && theirs.lines[0] && pov(theirs.lines[0]) - pov(mine.lines[0]) <= 3) {
+            sound.success()
+            setAltNote(`${toPortuguese(move.san)} também serve! O autor jogou ${toPortuguese(authorMove?.san ?? '')}.`)
+            record(cleanRef.current)
+            finish(true)
+          } else reject()
+        })()
+        return
+      }
+      if (!correct) {
+        reject()
         return
       }
 
@@ -404,7 +432,7 @@ export function PuzzlePage({ mode, lessonId }: Props) {
       }, 450)
       setStep(nextStep)
     },
-    [puzzle, status, step, applyMove, record, sync, finish, updateSession],
+    [puzzle, status, step, applyMove, record, sync, finish, updateSession, playerColor],
   )
 
   const showSolution = () => {
@@ -525,9 +553,28 @@ export function PuzzlePage({ mode, lessonId }: Props) {
         )}
         {status === 'wrong' && <span>❌ Não é esse. Tente de novo ou peça uma dica.</span>}
         {status === 'oops' && <span>❌ Não é esse…</span>}
-        {status === 'solved' && <span>{cleanRef.current ? '✅ Correto!' : '✅ Resolvido! Como teve erro ou dica, ele voltará na revisão.'}</span>}
+        {status === 'checking' && <span>Conferindo o seu lance com o Stockfish…</span>}
+        {status === 'solved' && (
+          <span>
+            {altNote ? `✅ ${altNote}` : cleanRef.current ? '✅ Correto!' : '✅ Resolvido! Como teve erro ou dica, ele voltará na revisão.'}
+          </span>
+        )}
         {status === 'failed' && <span>📖 Solução mostrada. Esse exercício voltará na revisão.</span>}
       </div>
+
+      {puzzle?.question && !finished && (
+        <div className="card small">
+          <b>📚 Pergunta do livro</b>
+          <span>{puzzle.question}</span>
+        </div>
+      )}
+
+      {finished && puzzle?.note && (
+        <div className="card small">
+          <b>📚 Comentário do autor</b>
+          <span>{puzzle.note}</span>
+        </div>
+      )}
 
       {finished && puzzle && (
         <div className="card puzzle-result">

@@ -97,7 +97,10 @@ export interface BookItem {
   moves: string[]
   /** Tema do Lichess mais próximo (liga o exercício às lições do Curso) */
   theme: string
+  /** Pergunta do livro (nos testes) */
   title?: string
+  /** Comentário do autor sobre a posição */
+  note?: string
 }
 
 export interface KV {
