@@ -48,7 +48,9 @@ export function HomePage() {
   return (
     <div className="page">
       <header className="home-header">
-        <h1>♞ Xadrez Treino</h1>
+        <h1>
+          <img className="logo" src={`${import.meta.env.BASE_URL}icons/logo-knight.png`} alt="" /> Skabush Chess
+        </h1>
         <span className="muted small">@{settings.username}</span>
       </header>
 

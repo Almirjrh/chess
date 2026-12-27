@@ -13,8 +13,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        name: 'Xadrez Treino',
-        short_name: 'Xadrez',
+        name: 'Skabush Chess',
+        short_name: 'Skabush',
         description: 'Treino de xadrez personalizado rumo a 1000 no chess.com',
         lang: 'pt-BR',
         start_url: BASE,

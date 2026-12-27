@@ -866,3 +866,12 @@ cg-board {
 .aspect-row:last-child {
   border-bottom: none;
 }
+
+.home-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.home-header .logo {
+  height: 1.6em;
+}
